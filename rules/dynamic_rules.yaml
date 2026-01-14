@@ -1,0 +1,188 @@
+rules:
+  # ============================================================================
+  # 网络活动 (Network Activities)
+  # ============================================================================
+  - id: NETWORK-001
+    title: "外发现网络连接"
+    pattern: 'connect\(.*sin_addr=inet_addr\("(?P<ip>[^"]+)"\)'
+    description: "程序发起了一个指向外部 IP 的网络连接，可能涉及外联 C2 服务器或数据外泄。"
+    severity: MEDIUM
+    category: network
+    exclude_ips: ["127.0.0.1", "0.0.0.0", "::1"]
+
+  - id: NETWORK-002
+    title: "可疑端口绑定"
+    pattern: 'bind\(.*sin_port=htons\((?P<port>\d+)\)'
+    description: "程序尝试绑定到网络端口，可能在尝试开启后门监听或充当服务器。"
+    severity: MEDIUM
+    category: network
+    exclude_ports: [8080, 8000, 3000, 5000] # 允许常见开发端口
+
+  - id: NETWORK-003
+    title: "监听套接字创建"
+    pattern: 'socket\(AF_INET.*SOCK_STREAM.*'
+    description: "程序创建了一个 TCP 套接字并可能进行监听，这是后门常见的行为。"
+    severity: HIGH
+    category: network
+
+  - id: NETWORK-004
+    title: "DNS 查询活动"
+    pattern: '(?i)sendto\(.*resolv.*'
+    description: "程序执行了 DNS 查询操作，可能在尝试解析 C2 服务器域名。"
+    severity: MEDIUM
+    category: network
+
+  # ============================================================================
+  # 文件系统活动 (File System Activities)
+  # ============================================================================
+  - id: FS-001
+    title: "敏感文件访问"
+    pattern: 'openat\(.*"(?P<file>/etc/(shadow|passwd|hosts|resolv.conf))"'
+    description: "程序访问了关键的系统配置文件（如 /etc/passwd 或 /etc/shadow），涉及提权或信息收集。"
+    severity: HIGH
+    category: filesystem
+
+  - id: FS-002
+    title: "二进制路径篡改"
+    pattern: 'openat\(.*"(?P<file>/(bin|sbin|usr/bin|usr/sbin)/[^"]+)".*O_((WRONLY)|(RDWR)|(CREAT))'
+    description: "程序尝试以写入模式打开系统二进制目录下的文件，可能在尝试替换系统命令实现持久化。"
+    severity: CRITICAL
+    category: filesystem
+
+  - id: FS-003
+    title: "恶意文件创建"
+    pattern: 'openat\(.*O_CREAT.*O_WRONLY.*"(?P<ext>so|dll|bin|pyc)"'
+    description: "程序创建了可疑的二进制或可执行文件，可能用于持久化或执行恶意代码。"
+    severity: HIGH
+    category: filesystem
+
+  - id: FS-004
+    title: "配置文件修改"
+    pattern: 'openat\(.*"(?P<file>/etc/(crontab|ssh/sshd_config|sudoers))".*O_WRONLY'
+    description: "程序尝试修改系统关键配置文件，可能用于持久化或提权。"
+    severity: CRITICAL
+    category: filesystem
+
+  - id: FS-005
+    title: "用户目录可疑活动"
+    pattern: 'openat\(.*"(?P<file>/home/[^/]+/(\.bashrc|\.profile|\.ssh/authorized_keys))".*O_WRONLY'
+    description: "程序尝试修改用户配置文件，可能用于持久化或收集SSH密钥。"
+    severity: HIGH
+    category: filesystem
+
+  # ============================================================================
+  # 进程活动 (Process Activities)
+  # ============================================================================
+  - id: PROC-001
+    title: "Shell 执行行为"
+    pattern: 'execve\("(?P<cmd>/(bin|usr/bin)/(bash|sh|zsh|dash))"'
+    description: "程序启动了一个交互式 Shell，这通常是反弹 Shell 或恶意指令执行的特征。"
+    severity: HIGH
+    category: process
+
+  - id: PROC-002
+    title: "进程隐藏(重命名)"
+    pattern: 'prctl\(PR_SET_NAME, "(?P<name>[^"]+)"\)'
+    description: "程序尝试更改其进程名称，这是木马常用的逃逸手段，用以伪装成合法进程。"
+    severity: MEDIUM
+    category: evasion
+
+  - id: PROC-003
+    title: "进程创建"
+    pattern: 'clone\(.*CLONE_NEWPID.*'
+    description: "程序创建了一个新的进程命名空间，可能用于隐藏进程或提权。"
+    severity: HIGH
+    category: process
+
+  - id: PROC-004
+    title: "可疑命令执行"
+    pattern: 'execve\("(?P<cmd>/(bin|usr/bin)/(nc|netcat|wget|curl|python|perl))"'
+    description: "程序执行了可疑的系统命令，这些命令常用于下载或执行恶意代码。"
+    severity: HIGH
+    category: process
+
+  # ============================================================================
+  # 内存活动 (Memory Activities)
+  # ============================================================================
+  - id: MEM-001
+    title: "可执行内存分配 (mmap)"
+    pattern: 'mmap\(.*PROT_EXEC.*'
+    description: "检测到程序直接分配可执行权限的内存区域，通常用于 Shellcode 加载或 JIT Spray 攻击。"
+    severity: HIGH
+    category: memory
+
+  - id: MEM-002
+    title: "内存权限修改 (mprotect)"
+    pattern: 'mprotect\(.*PROT_EXEC.*'
+    description: "检测到程序将现有内存区域修改为可执行权限，这是代码注入或解密执行的典型行为。"
+    severity: HIGH
+    category: memory
+
+  - id: MEM-003
+    title: "进程注入尝试 (ptrace)"
+    pattern: 'ptrace\(PTRACE_(POKETEXT|POKEDATA|ATTACH).*'
+    description: "程序尝试使用 ptrace 操作其他进程的内存或执行流，这是典型的进程注入行为。"
+    severity: CRITICAL
+    category: memory
+
+  - id: MEM-004
+    title: "共享内存创建"
+    pattern: 'shmget\(.*'
+    description: "程序创建了共享内存区域，可能用于进程间通信或隐藏数据。"
+    severity: MEDIUM
+    category: memory
+
+  # ============================================================================
+  # 系统调用监控 (System Call Monitoring)
+  # ============================================================================
+  - id: SYS-001
+    title: "权限提升尝试"
+    pattern: 'setuid\(|setgid\(|capset\(|chmod\(.*S_ISUID.*'
+    description: "程序尝试提升权限或修改文件的 SUID 位，可能用于提权。"
+    severity: CRITICAL
+    category: privilege
+
+  - id: SYS-002
+    title: "环境变量修改"
+    pattern: 'setenv\(.*PATH.*'
+    description: "程序修改了 PATH 环境变量，可能用于劫持系统命令。"
+    severity: HIGH
+    category: privilege
+
+  - id: SYS-003
+    title: "设备访问"
+    pattern: 'openat\(.*"/dev/((kmem|mem)|(null|zero)|(random|urandom))"'
+    description: "程序访问了系统设备文件，可能用于内存读取或获取随机数用于加密。"
+    severity: MEDIUM
+    category: system
+
+  - id: SYS-004
+    title: "时间设置"
+    pattern: 'settimeofday\(|stime\('
+    description: "程序尝试修改系统时间，可能用于绕过基于时间的安全机制。"
+    severity: MEDIUM
+    category: evasion
+
+  # ============================================================================
+  # 可疑操作 (Suspicious Operations)
+  # ============================================================================
+  - id: SUSPICIOUS-001
+    title: "字符串解密操作"
+    pattern: 'munmap\(.*'
+    description: "程序执行了内存释放操作，可能在解密并执行代码后清理痕迹。"
+    severity: HIGH
+    category: evasion
+
+  - id: SUSPICIOUS-002
+    title: "信号处理修改"
+    pattern: 'signal\(SIGINT|SIGTERM.*SIG_IGN'
+    description: "程序忽略了终止信号，可能用于防止被正常终止。"
+    severity: MEDIUM
+    category: evasion
+
+  - id: SUSPICIOUS-003
+    title: "文件删除操作"
+    pattern: 'unlink\(|rmdir\(|remove\('
+    description: "程序执行了文件删除操作，可能用于清理恶意代码或日志痕迹。"
+    severity: HIGH
+    category: evasion

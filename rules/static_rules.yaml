@@ -1,0 +1,240 @@
+rules:
+  # ============================================================================
+  # 后门与恶意模式 (Backdoor & Malware Patterns)
+  # ============================================================================
+  - id: BACKDOOR-001
+    title: "反弹 Shell (Socket 连接)"
+    severity: CRITICAL
+    category: backdoor
+    description: "检测到向外部 IP 的 Socket 连接，常用于反弹 Shell 建立远程控制。"
+    languages: [python, java, go, c, cpp]
+    patterns:
+      - type: call
+        regex: 'connect|socket'
+      - type: string
+        regex: '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}'
+
+  - id: BACKDOOR-002
+    title: "反弹 Shell (子进程)"
+    severity: CRITICAL
+    category: backdoor
+    description: "检测到带有重定向的 Shell 执行，这是 netcat 或 bash 反弹 Shell 的典型特征。"
+    languages: [python, java, go, c, cpp]
+    patterns:
+      - type: string
+        regex: 'nc -e|bash -i >&|/dev/tcp/|powershell -nop|cmd.exe /c'
+
+  - id: BACKDOOR-003
+    title: "Base64 编码代码执行"
+    severity: CRITICAL
+    category: backdoor
+    description: "检测到直接执行 Base64 解码后的代码，常用于绕过静态检测或隐藏恶意逻辑。"
+    languages: [python]
+    patterns:
+      - type: call
+        regex: 'exec|eval'
+      - type: call
+        regex: 'b64decode'
+
+  - id: BACKDOOR-004
+    title: "代码混淆执行"
+    severity: CRITICAL
+    category: backdoor
+    description: "检测到使用多个嵌套函数或加密算法执行代码，通常用于隐藏恶意逻辑。"
+    languages: [python]
+    patterns:
+      - type: call
+        regex: "exec|eval"
+      - type: call
+        regex: 'chr|ord|__import__'
+
+  - id: BACKDOOR-005
+    title: "DLL 注入技术"
+    severity: CRITICAL
+    category: backdoor
+    description: "检测到使用 Windows API 进行 DLL 注入的代码，这是 Windows 平台上常见的后门技术。"
+    languages: [python, c, cpp]
+    patterns:
+      - type: call
+        regex: 'LoadLibrary|CreateRemoteThread|OpenProcess|VirtualAllocEx|WriteProcessMemory'
+
+  - id: BACKDOOR-006
+    title: "条件后门检测"
+    severity: HIGH
+    category: backdoor
+    description: "检测到包含特定条件判断的后门代码，通常在满足特定条件时才会执行恶意逻辑。"
+    languages: [all]
+    patterns:
+      - type: call
+        regex: "exec|system|eval"
+      - type: call
+        regex: 'getenv|input|sys.argv|socket'
+
+  # ============================================================================
+  # 凭据与隐私信息 (Secrets & Credentials)
+  # ============================================================================
+  - id: SECRETS-001
+    title: "AWS 访问密钥泄露"
+    severity: CRITICAL
+    category: secret
+    description: "代码中包含硬编码的 AWS Access Key ID，存在云账户被非法访问风险。"
+    languages: [all]
+    patterns:
+      - type: string
+        regex: '(?<![A-Z0-9])AKIA[0-9A-Z]{16}(?![A-Z0-9])'
+
+  - id: SECRETS-002
+    title: "Google API 密钥泄露"
+    severity: HIGH
+    category: secret
+    description: "代码中包含硬编码的 Google API Key。"
+    languages: [all]
+    patterns:
+      - type: string
+        regex: 'AIza[0-9A-Za-z\\-_]{35}'
+
+  - id: SECRETS-003
+    title: "私钥泄露"
+    severity: CRITICAL
+    category: secret
+    description: "代码中包含硬编码的私钥 (Private Key) 信息，可能导致加密通信被破解或身份冒充。"
+    languages: [all]
+    patterns:
+      - type: string
+        regex: '-----BEGIN ((EC|PGP|DSA|RSA|OPENSSH) )?PRIVATE KEY( BLOCK)?-----'
+
+  - id: SECRETS-004
+    title: "密码泄露"
+    severity: CRITICAL
+    category: secret
+    description: "代码中包含硬编码的密码信息，可能导致账户被盗或系统被非法访问。"
+    languages: [all]
+    patterns:
+      - type: string
+        regex: 'password\\s*=|pass\\s*=|pwd\\s*=|secret\\s*=|api_key\\s*=|token\\s*='
+
+  - id: SECRETS-005
+    title: "数据库连接字符串泄露"
+    severity: CRITICAL
+    category: secret
+    description: "代码中包含硬编码的数据库连接字符串，可能导致数据库被非法访问。"
+    languages: [all]
+    patterns:
+      - type: string
+        regex: 'jdbc:|mysql://|postgresql://|mongodb://|redis://'
+
+  # ============================================================================
+  # 安全漏洞检测 (Vulnerability Detection)
+  # ============================================================================
+  - id: VULN-001
+    title: "SQL 注入漏洞"
+    severity: CRITICAL
+    category: vulnerability
+    description: "检测到可能存在 SQL 注入漏洞的代码，用户输入未经过滤直接拼接进 SQL 查询。"
+    languages: [python, java, c, cpp]
+    patterns:
+      - type: string
+        regex: 'SELECT.*FROM|INSERT INTO|UPDATE.*SET|DELETE FROM'
+      - type: call
+        regex: 'execute|query|fetchone|fetchall'
+
+  - id: VULN-002
+    title: "命令注入漏洞"
+    severity: CRITICAL
+    category: vulnerability
+    description: "检测到可能存在命令注入漏洞的代码，用户输入未经过滤直接传递给系统命令执行函数。"
+    languages: [python, java, c, cpp]
+    patterns:
+      - type: call
+        regex: 'os\.system|subprocess\.call|subprocess\.Popen|execve|system|popen'
+      - type: call
+        regex: 'input|request\.args|request\.form|sys\.argv'
+
+  - id: VULN-003
+    title: "跨站脚本 (XSS) 漏洞"
+    severity: HIGH
+    category: vulnerability
+    description: "检测到可能存在 XSS 漏洞的代码，用户输入未经过滤直接输出到 HTML 页面。"
+    languages: [python, java, javascript]
+    patterns:
+      - type: string
+        regex: 'innerHTML|document\.write|out\.print|response\.write'
+      - type: call
+        regex: 'request\.args|request\.form|input|sys\.argv'
+
+  - id: VULN-004
+    title: "路径遍历漏洞"
+    severity: HIGH
+    category: vulnerability
+    description: "检测到可能存在路径遍历漏洞的代码，用户输入未经过滤直接用于文件路径构建。"
+    languages: [python, java, c, cpp]
+    patterns:
+      - type: call
+        regex: 'open|read_file|File|fopen|fstream|ifstream'
+      - type: string
+        regex: '\\.\\./|\\.\\.\\\\'
+
+  - id: VULN-005
+    title: "不安全的随机数生成"
+    severity: HIGH
+    category: vulnerability
+    description: "检测到使用不安全的随机数生成方法，可能导致加密密钥或安全随机数可预测。"
+    languages: [python, java, c, cpp]
+    patterns:
+      - type: call
+        regex: 'random\.rand|Math\.random|rand\(|srand\('
+
+  # ============================================================================
+  # 可疑行为分析 (Suspicious Behavior)
+  # ============================================================================
+  - id: SUSPICIOUS-001
+    title: "硬编码 IP 地址"
+    severity: MEDIUM
+    category: suspicious
+    description: "代码中包含硬编码的 IP 地址，这可能是一个外连的回调 C2 (命令与控制) 地址。"
+    languages: [all]
+    patterns:
+      - type: string
+        regex: '\\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\b'
+
+  - id: SUSPICIOUS-002
+    title: "网络连接检测"
+    severity: MEDIUM
+    category: suspicious
+    description: "检测到代码中包含大量网络连接操作，可能用于数据泄露或外部通信。"
+    languages: [all]
+    patterns:
+      - type: call
+        regex: 'socket|connect|getaddrinfo|requests\.get|requests\.post|http\.client'
+
+  - id: SUSPICIOUS-003
+    title: "文件操作监控"
+    severity: MEDIUM
+    category: suspicious
+    description: "检测到代码中包含对敏感文件或系统目录的操作，可能用于数据收集或系统篡改。"
+    languages: [all]
+    patterns:
+      - type: call
+        regex: 'open|write|read|delete|remove|unlink|rmdir|mkdir'
+      - type: string
+        regex: '/etc/|/proc/|/sys/|C:\\Windows\\|C:\\System32\\'
+
+  - id: SUSPICIOUS-004
+    title: "进程操作检测"
+    severity: HIGH
+    category: suspicious
+    description: "检测到代码中包含对其他进程的操作，可能用于进程注入或系统监控。"
+    languages: [all]
+    patterns:
+      - type: call
+        regex: 'ps|kill|tasklist|taskkill|popen|subprocess|system'
+
+  - id: SUSPICIOUS-005
+    title: "反射机制滥用"
+    severity: HIGH
+    category: suspicious
+    description: "检测到代码中滥用反射机制，可能用于绕过安全控制或执行任意代码。"
+    languages: [java, python]
+    patterns:
+      - type: call
+        regex: 'Class\.forName|getClass|setAccessible|__getattribute__|__import__'
